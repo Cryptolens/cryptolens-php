@@ -55,13 +55,6 @@ Call `cryptolens_verify_ml_dsa_activation_file` with the downloaded `.skm` path,
 
 For a response signed by a local License Server, use `cryptolens_verify_local_ml_dsa_license` with the trusted License Server response public key. If the server forwards a hosted response, verify it with the trusted publisher public key. Apply the application's expiry, machine, and lease rules to the authenticated claims.
 
-## ML-DSA delegated login
-
-Use `cryptolens_begin_ml_dsa_delegated_login($parentToken, $machineCode, $appName, $expires, $rawPublicKey, $sign)`. Supply an ephemeral raw ML-DSA-44 public key and a signer callback that accepts the proof bytes and a separate FIPS 204 context. For example, an OpenSSL 3.5+ signer can use the `context-string` option. Open the returned `approvalUrl` in the user's browser. Call the `complete` closure until it returns the token. Use `cryptolens_get_ml_dsa_delegated_licenses($token, $publisherPem, $machineCode)` to retrieve the verified collection.
-
-Use a parent token authorized for delegated login. The approval opens in the user's browser, and only the requested GetLicenseKeys scope is included. The verified collection covers the license claims, authorized machines, and signing time. Existing RSA licensing calls keep their current behavior.
-
-
 ## ML-KEM offline usage uploads
 
 Require `OfflineUsageMlKem.php` on 64-bit PHP 7.4 or newer with the OpenSSL and cURL extensions. The default encapsulation provider uses `openssl` 3.5 or newer on the executable search path. Call `cryptolens_create_ml_kem_usage_upload($pem, $productId, $licenseKey, $batchId, [['dataObjectId' => 123, 'increment' => 2]])`, then `cryptolens_submit_ml_kem_usage_upload($token, $upload)`. An optional encapsulation callback accepts the PEM and returns the binary shared secret and encapsulation as a two-element array.
