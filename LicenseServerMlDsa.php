@@ -20,7 +20,14 @@ function cryptolens_request_hosted_ml_dsa_license($action, $token, $trustedPubli
     $parameters['Key'] = $licenseKey;
     $parameters['LicenseFormat'] = 'MLDsaV1';
 
-    $curl = curl_init('https://api.cryptolens.io/api/key/' . $action);
+    $response = cryptolens_request_signed_license('https://api.cryptolens.io', $action, $parameters);
+    return $response === false ? false
+        : cryptolens_verify_local_ml_dsa_license($response, $trustedPublisherKeyPem, $productId, $licenseKey);
+}
+
+function cryptolens_request_signed_license($serverUrl, $action, $parameters)
+{
+    $curl = curl_init($serverUrl . '/api/key/' . $action);
     if ($curl === false) { return false; }
 
     curl_setopt_array($curl, [
@@ -31,9 +38,7 @@ function cryptolens_request_hosted_ml_dsa_license($action, $token, $trustedPubli
     ]);
     $response = curl_exec($curl);
     curl_close($curl);
-    if ($response === false) { return false; }
-
-    return cryptolens_verify_local_ml_dsa_license($response, $trustedPublisherKeyPem, $productId, $licenseKey);
+    return $response;
 }
 
 // Read a hosted .skm file and verify it with the trusted publisher key.
@@ -61,11 +66,20 @@ function cryptolens_verify_local_ml_dsa_license($responseJson, $trustedPublicKey
         return false;
     }
 
-    if (!preg_match('/\A-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+\/=\s]+)-----END PUBLIC KEY-----\s*\z/',
-                    trim($trustedPublicKeyPem), $pem)) {
+    $keyText = trim($trustedPublicKeyPem);
+    if (str_starts_with($keyText, '-----BEGIN')) {
+        if (!preg_match('/\A-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+\/=\s]+)-----END PUBLIC KEY-----\s*\z/',
+                        $keyText, $pem)) {
+            return false;
+        }
+        $keyText = preg_replace('/\s+/', '', $pem[1]);
+    }
+    $der = base64_decode($keyText, true);
+    if ($der === false || base64_encode($der) !== $keyText) {
         return false;
     }
-    $der = base64_decode($pem[1], true);
+    $trustedPublicKeyPem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split($keyText, 64, "\n")
+        . "-----END PUBLIC KEY-----\n";
     // RFC 9881 SubjectPublicKeyInfo header for a 1312-byte ML-DSA-44 key with absent parameters.
     $header = hex2bin('30820532300b06096086480165030403110382052100');
     if ($der === false || strlen($der) !== strlen($header) + 1312 || strpos($der, $header) !== 0) {
