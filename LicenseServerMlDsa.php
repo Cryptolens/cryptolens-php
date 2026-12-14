@@ -52,6 +52,30 @@ function cryptolens_verify_ml_dsa_activation_file($path, $trustedPublisherKeyPem
     return cryptolens_verify_local_ml_dsa_license($json, $trustedPublisherKeyPem, $productId, $licenseKey);
 }
 
+// Return the canonical DER only for a recognized ML-DSA-44 public key.
+function cryptolens_ml_dsa_44_public_key_der($publicKey)
+{
+    if (!is_string($publicKey)) { return false; }
+    $keyText = trim($publicKey);
+    if (str_starts_with($keyText, '-----BEGIN')) {
+        if (!preg_match('/\A-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+\/=\s]+)-----END PUBLIC KEY-----\s*\z/',
+                        $keyText, $pem)) {
+            return false;
+        }
+        $keyText = preg_replace('/\s+/', '', $pem[1]);
+    }
+    $der = base64_decode($keyText, true);
+    if ($der === false || base64_encode($der) !== $keyText) {
+        return false;
+    }
+    // RFC 9881 SubjectPublicKeyInfo header for a 1312-byte ML-DSA-44 key with absent parameters.
+    $header = hex2bin('30820532300b06096086480165030403110382052100');
+    if ($der === false || strlen($der) !== strlen($header) + 1312 || strpos($der, $header) !== 0) {
+        return false;
+    }
+    return $der;
+}
+
 // Verify signature and identity. The caller must enforce machine, expiry and lease policy.
 function cryptolens_verify_local_ml_dsa_license($responseJson, $trustedPublicKeyPem, $productId, $licenseKey)
 {
@@ -66,25 +90,11 @@ function cryptolens_verify_local_ml_dsa_license($responseJson, $trustedPublicKey
         return false;
     }
 
-    $keyText = trim($trustedPublicKeyPem);
-    if (str_starts_with($keyText, '-----BEGIN')) {
-        if (!preg_match('/\A-----BEGIN PUBLIC KEY-----\s+([A-Za-z0-9+\/=\s]+)-----END PUBLIC KEY-----\s*\z/',
-                        $keyText, $pem)) {
-            return false;
-        }
-        $keyText = preg_replace('/\s+/', '', $pem[1]);
-    }
-    $der = base64_decode($keyText, true);
-    if ($der === false || base64_encode($der) !== $keyText) {
-        return false;
-    }
-    $trustedPublicKeyPem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split($keyText, 64, "\n")
+    $der = cryptolens_ml_dsa_44_public_key_der($trustedPublicKeyPem);
+    if ($der === false) { return false; }
+    $trustedPublicKeyPem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n")
         . "-----END PUBLIC KEY-----\n";
-    // RFC 9881 SubjectPublicKeyInfo header for a 1312-byte ML-DSA-44 key with absent parameters.
-    $header = hex2bin('30820532300b06096086480165030403110382052100');
-    if ($der === false || strlen($der) !== strlen($header) + 1312 || strpos($der, $header) !== 0) {
-        return false;
-    }
+
 
     $key = openssl_pkey_get_public($trustedPublicKeyPem);
     if ($key === false || openssl_verify($payload, $signature, $key, 0) !== 1) {

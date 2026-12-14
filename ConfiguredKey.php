@@ -9,8 +9,19 @@ final class CryptolensKeyClient
     private $algorithm;
     private $serverUrl;
 
-    public function __construct($publicKey, $signatureAlgorithm = 'rsa', $serverUrl = 'https://api.cryptolens.io')
+    public function __construct($publicKey, $signatureAlgorithm = null, $serverUrl = 'https://api.cryptolens.io')
     {
+        if ($signatureAlgorithm === null) {
+            if (cryptolens_ml_dsa_44_public_key_der($publicKey) !== false) {
+                $signatureAlgorithm = 'ml-dsa-44';
+            } else {
+                $key = is_string($publicKey) ? openssl_pkey_get_public($publicKey) : false;
+                if ($key === false || openssl_pkey_get_details($key)['type'] !== OPENSSL_KEYTYPE_RSA) {
+                    throw new InvalidArgumentException('Supply a trusted RSA or ML-DSA-44 public key.');
+                }
+                $signatureAlgorithm = 'rsa';
+            }
+        }
         $parts = parse_url($serverUrl);
         if (!in_array($signatureAlgorithm, ['rsa', 'ml-dsa-44'], true)
                 || !in_array($parts['scheme'] ?? '', ['https', 'http'], true)
