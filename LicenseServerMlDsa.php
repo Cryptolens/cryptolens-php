@@ -15,6 +15,9 @@ function cryptolens_get_hosted_ml_dsa_license($token, $trustedPublisherKeyPem, $
 function cryptolens_request_hosted_ml_dsa_license($action, $token, $trustedPublisherKeyPem, $productId, $licenseKey, $parameters)
 {
     if ($action !== 'Activate' && $action !== 'GetKey') { return false; }
+    $der = cryptolens_ml_dsa_44_public_key_der($trustedPublisherKeyPem);
+    if ($der === false || cryptolens_import_ml_dsa_public_key($der) === false) { return false; }
+
     $parameters['token'] = $token;
     $parameters['ProductId'] = $productId;
     $parameters['Key'] = $licenseKey;
@@ -76,6 +79,13 @@ function cryptolens_ml_dsa_44_public_key_der($publicKey)
     return $der;
 }
 
+function cryptolens_import_ml_dsa_public_key($der)
+{
+    $pem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n")
+        . "-----END PUBLIC KEY-----\n";
+    return openssl_pkey_get_public($pem);
+}
+
 // Verify signature and identity. The caller must enforce machine, expiry and lease policy.
 function cryptolens_verify_local_ml_dsa_license($responseJson, $trustedPublicKeyPem, $productId, $licenseKey)
 {
@@ -92,11 +102,7 @@ function cryptolens_verify_local_ml_dsa_license($responseJson, $trustedPublicKey
 
     $der = cryptolens_ml_dsa_44_public_key_der($trustedPublicKeyPem);
     if ($der === false) { return false; }
-    $trustedPublicKeyPem = "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n")
-        . "-----END PUBLIC KEY-----\n";
-
-
-    $key = openssl_pkey_get_public($trustedPublicKeyPem);
+    $key = cryptolens_import_ml_dsa_public_key($der);
     if ($key === false || openssl_verify($payload, $signature, $key, 0) !== 1) {
         return false;
     }

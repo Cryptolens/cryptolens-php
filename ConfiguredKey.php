@@ -49,6 +49,14 @@ final class CryptolensKeyClient
     {
         $parameters += ['token' => $token, 'ProductId' => $productId, 'Key' => $licenseKey];
         $mlDsa = $this->algorithm === 'ml-dsa-44';
+        if ($mlDsa) {
+            $der = cryptolens_ml_dsa_44_public_key_der($this->publicKey);
+            if ($der === false || cryptolens_import_ml_dsa_public_key($der) === false) { return false; }
+        } else {
+            $key = openssl_pkey_get_public($this->publicKey);
+            if ($key === false || openssl_pkey_get_details($key)['type'] !== OPENSSL_KEYTYPE_RSA) { return false; }
+        }
+
         $parameters += $mlDsa ? ['LicenseFormat' => 'MLDsaV1'] :
             ['Sign' => 'true', 'SignMethod' => 1, 'ModelVersion' => 3];
         $response = cryptolens_request_signed_license($this->serverUrl, $action, $parameters);
@@ -66,9 +74,7 @@ final class CryptolensKeyClient
         }
         $payload = base64_decode($encodedPayload, true);
         $signature = base64_decode($encodedSignature, true);
-        $key = openssl_pkey_get_public($this->publicKey);
-        if ($payload === false || $signature === false || $key === false
-                || openssl_pkey_get_details($key)['type'] !== OPENSSL_KEYTYPE_RSA
+        if ($payload === false || $signature === false
                 || openssl_verify($payload, $signature, $key, OPENSSL_ALGO_SHA256) !== 1) {
             return false;
         }
